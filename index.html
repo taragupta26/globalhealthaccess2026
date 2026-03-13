@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GRID — Global Health Supply Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#F7F7F5;font-family:'Barlow',sans-serif;color:#111;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+/* HEADER */
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:#fff;border-bottom:1.5px solid #E5E2DC;flex-shrink:0;z-index:10;}
+.mark{display:grid;grid-template-columns:1fr 1fr;gap:2px;width:20px;height:20px;margin-right:8px;}
+.mark span{border-radius:1px;display:block;}
+.mark span:nth-child(1){background:#E8A000;}.mark span:nth-child(2){background:#0099CC;}
+.mark span:nth-child(3){background:#D4620A;}.mark span:nth-child(4){background:#2E9966;}
+.brand{display:flex;align-items:center;}
+.bname{font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:3px;color:#111;}
+.bsub{font-size:7.5px;letter-spacing:2px;text-transform:uppercase;color:#999;margin-left:10px;padding-left:10px;border-left:1px solid #E5E2DC;}
+.live{display:flex;align-items:center;gap:5px;font-family:'DM Mono',monospace;font-size:7.5px;letter-spacing:1.5px;text-transform:uppercase;color:#999;}
+.ldot{width:5px;height:5px;border-radius:50%;background:#22C55E;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.2;}}
+
+/* MAIN LAYOUT */
+.main{display:flex;flex:1;overflow:hidden;position:relative;}
+
+/* MAP */
+.mapwrap{flex:1;position:relative;overflow:hidden;}
+#svg{width:100%;height:100%;}
+.sphere{fill:#C8DCF0;}
+.grat{fill:none;stroke:rgba(0,0,0,.06);stroke-width:.3px;}
+.country{stroke:#fff;stroke-width:.4px;cursor:pointer;transition:stroke .1s,stroke-width .1s;}
+.country:hover{stroke:#333;stroke-width:.8px;}
+.farc{fill:none;pointer-events:stroke;cursor:pointer;transition:opacity .2s;}
+.farc:hover{opacity:1!important;}
+.cring{fill:none;pointer-events:none;}
+.cdot,.hdot{cursor:pointer;}
+
+/* TOOLTIP */
+#tip{position:absolute;display:none;background:#fff;color:#111;border:1px solid #E0DDD8;border-radius:6px;padding:12px 15px;min-width:200px;max-width:270px;pointer-events:none;z-index:500;box-shadow:0 8px 32px rgba(0,0,0,.13);}
+.tn{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:.8px;margin-bottom:1px;}
+.tsub{font-family:'DM Mono',monospace;font-size:7px;letter-spacing:2px;text-transform:uppercase;color:#999;margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid #F0EDE8;}
+.trow{display:flex;align-items:center;justify-content:space-between;margin:3px 0;font-size:10px;}
+.tlbl{color:#888;}
+.trht{display:flex;align-items:center;gap:5px;}
+.tbar{width:40px;height:2px;background:#EEE;border-radius:1px;overflow:hidden;}
+.tfill{height:100%;border-radius:1px;}
+.tval{font-family:'DM Mono',monospace;font-size:10px;width:26px;text-align:right;}
+.tcomp{margin-top:7px;padding-top:7px;border-top:1px solid #F0EDE8;display:flex;justify-content:space-between;align-items:center;font-size:9.5px;color:#999;}
+.tstat{font-family:'DM Mono',monospace;font-size:8.5px;color:#555;margin:2px 0;line-height:1.4;}
+.twarn{background:#FEF2F2;border:1px solid #FECACA;border-radius:3px;padding:5px 8px;margin-top:7px;font-size:8.5px;color:#B91C1C;line-height:1.4;}
+
+/* CONTROL PANEL — left sidebar */
+.ctrl{width:220px;background:#fff;border-right:1.5px solid #E5E2DC;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+.csec{padding:12px 14px 10px;border-bottom:1px solid #F0EDE8;}
+.csec-t{font-family:'DM Mono',monospace;font-size:7px;text-transform:uppercase;letter-spacing:2px;color:#AAA;margin-bottom:9px;}
+
+/* BASE MAP SELECTOR */
+.bmap-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.bmap-btn{padding:5px 6px;border:1px solid #DDD;border-radius:3px;background:transparent;cursor:pointer;font-size:8.5px;font-weight:500;letter-spacing:.5px;text-transform:uppercase;color:#999;text-align:center;transition:all .15s;font-family:'Barlow',sans-serif;}
+.bmap-btn:hover{border-color:#AAA;color:#333;}
+.bmap-btn.on{color:#111;border-color:currentColor;}
+
+/* OVERLAY TOGGLES */
+.ovl-row{display:flex;align-items:center;justify-content:space-between;margin:5px 0;cursor:pointer;padding:4px 5px;border-radius:3px;transition:background .12s;}
+.ovl-row:hover{background:#F7F7F5;}
+.ovl-left{display:flex;align-items:center;gap:7px;}
+.ovl-swatch{width:20px;height:3px;border-radius:2px;flex-shrink:0;}
+.ovl-name{font-size:10px;color:#333;}
+.ovl-sub{font-size:8px;color:#AAA;margin-top:1px;}
+.tog{width:28px;height:15px;border-radius:8px;border:1px solid #DDD;position:relative;flex-shrink:0;transition:background .15s;}
+.tog.on{border-color:currentColor;}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:#CCC;transition:all .15s;}
+.tog.on::after{left:15px;background:#fff;}
+
+/* CHOKEPOINT TOGGLE */
+.cp-row{display:flex;align-items:center;justify-content:space-between;margin:5px 0;padding:4px 5px;border-radius:3px;cursor:pointer;transition:background .12s;}
+.cp-row:hover{background:#F7F7F5;}
+
+/* INFO PANEL — right */
+.info{width:230px;background:#fff;border-left:1.5px solid #E5E2DC;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+.iscroll{overflow-y:auto;flex:1;}
+.isec{padding:12px 14px 10px;border-bottom:1px solid #F0EDE8;}
+.isec-t{font-family:'DM Mono',monospace;font-size:7px;text-transform:uppercase;letter-spacing:2px;color:#AAA;margin-bottom:9px;}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.sb{background:#F7F7F5;border-radius:3px;padding:6px 8px;border:1px solid #EEEAE4;}
+.sl{font-family:'DM Mono',monospace;font-size:7px;text-transform:uppercase;letter-spacing:.6px;color:#999;}
+.sv{font-family:'Bebas Neue',sans-serif;font-size:18px;line-height:1.1;}
+.sn{font-size:7.5px;color:#AAA;margin-top:1px;}
+.wrow{display:flex;gap:7px;margin:5px 0;align-items:flex-start;}
+.wpip{width:6px;height:6px;border-radius:50%;margin-top:3px;flex-shrink:0;}
+.wbody{font-size:8.5px;line-height:1.55;color:#666;}
+.wb{font-weight:600;color:#111;}
+.ifoot{padding:9px 14px;border-top:1px solid #F0EDE8;font-family:'DM Mono',monospace;font-size:6.5px;color:#CCC;line-height:1.9;flex-shrink:0;}
+
+/* LEGEND BAR at bottom of map */
+.maplegend{position:absolute;bottom:14px;left:12px;display:flex;flex-direction:column;gap:7px;pointer-events:none;}
+.leg-item{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.95);border:1px solid #E5E2DC;border-radius:4px;padding:5px 9px;backdrop-filter:blur(4px);}
+.leg-grd{display:flex;flex-direction:column;gap:2px;}
+.leg-lbl{font-family:'DM Mono',monospace;font-size:7px;text-transform:uppercase;letter-spacing:1.2px;color:#999;}
+.leg-bar{display:flex;align-items:center;gap:5px;}
+.leg-labels{display:flex;justify-content:space-between;width:80px;font-family:'DM Mono',monospace;font-size:6.5px;color:#BBB;}
+.leg-line{display:flex;align-items:center;gap:6px;font-size:8.5px;color:#666;}
+.leg-seg{height:2.5px;width:18px;border-radius:2px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark"><span></span><span></span><span></span><span></span></div>
+    <div class="bname">Map Collective · GRID</div>
+    <div class="bsub">Global Health Supply Intelligence</div>
+  </div>
+  <div class="live"><div class="ldot"></div>FAO · WHO/JMP · USP · USDA · EIA · IFA · 2024–25</div>
+</header>
+
+<div class="main">
+
+  <!-- LEFT CONTROLS -->
+  <div class="ctrl">
+    <div class="csec">
+      <div class="csec-t">Base Map</div>
+      <div class="bmap-grid">
+        <button class="bmap-btn on" id="bm-food"     onclick="setBase('food')"     style="color:#E8A000;border-color:#E8A000;">🌾 Food</button>
+        <button class="bmap-btn"    id="bm-water"    onclick="setBase('water')"    >💧 Water</button>
+        <button class="bmap-btn"    id="bm-meds"     onclick="setBase('meds')"     >💊 Meds</button>
+        <button class="bmap-btn"    id="bm-fac"      onclick="setBase('fac')"      >🏥 Medical</button>
+        <button class="bmap-btn"    id="bm-comp"     onclick="setBase('comp')"     style="grid-column:1/-1;">⬡ Composite Index</button>
+      </div>
+    </div>
+
+    <div class="csec">
+      <div class="csec-t">Supply Chain Overlays</div>
+      <div class="ovl-row" onclick="toggleLayer('grain')">
+        <div class="ovl-left">
+          <div class="ovl-swatch" style="background:#D97706;"></div>
+          <div><div class="ovl-name">Grain Flows</div><div class="ovl-sub">USDA FAS 2025</div></div>
+        </div>
+        <div class="tog" id="tog-grain" style="color:#D97706;"></div>
+      </div>
+      <div class="ovl-row" onclick="toggleLayer('pharma')">
+        <div class="ovl-left">
+          <div class="ovl-swatch" style="background:#2563EB;"></div>
+          <div><div class="ovl-name">Pharma API</div><div class="ovl-sub">USP DMF 2024</div></div>
+        </div>
+        <div class="tog" id="tog-pharma" style="color:#2563EB;"></div>
+      </div>
+      <div class="ovl-row" onclick="toggleLayer('fert')">
+        <div class="ovl-left">
+          <div class="ovl-swatch" style="background:#7C3AED;"></div>
+          <div><div class="ovl-name">Fertilizer</div><div class="ovl-sub">IFA · USDA ERS 2024</div></div>
+        </div>
+        <div class="tog" id="tog-fert" style="color:#7C3AED;"></div>
+      </div>
+      <div class="ovl-row" onclick="toggleLayer('dev')">
+        <div class="ovl-left">
+          <div class="ovl-swatch" style="background:#0891B2;"></div>
+          <div><div class="ovl-name">Med Devices</div><div class="ovl-sub">WHO GHO 2024</div></div>
+        </div>
+        <div class="tog" id="tog-dev" style="color:#0891B2;"></div>
+      </div>
+    </div>
+
+    <div class="csec" style="flex:1;">
+      <div class="csec-t">Chokepoints &amp; Hubs</div>
+      <div class="cp-row" onclick="toggleLayer('cps')">
+        <div class="ovl-left">
+          <div style="width:9px;height:9px;border-radius:50%;border:2px solid #DC2626;flex-shrink:0;"></div>
+          <div><div class="ovl-name">Chokepoints</div><div class="ovl-sub">EIA · Nature Comms 2025</div></div>
+        </div>
+        <div class="tog" id="tog-cps" style="color:#DC2626;"></div>
+      </div>
+      <div class="cp-row" onclick="toggleLayer('hubs')">
+        <div class="ovl-left">
+          <div style="width:9px;height:9px;border-radius:50%;background:rgba(255,160,20,.25);border:2px solid #FFA014;flex-shrink:0;"></div>
+          <div><div class="ovl-name">Production Hubs</div><div class="ovl-sub">Manufacturing origins</div></div>
+        </div>
+        <div class="tog" id="tog-hubs" style="color:#FFA014;"></div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div class="csec-t" style="margin-bottom:6px;">Flow opacity</div>
+        <input type="range" min="20" max="100" value="65" id="opacitySlider" style="width:100%;" oninput="setFlowOpacity(this.value)">
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div class="mapwrap">
+    <svg id="svg"></svg>
+    <div id="tip"></div>
+
+    <!-- LEGEND -->
+    <div class="maplegend" id="maplegend">
+      <div class="leg-item" id="leg-access">
+        <div class="leg-grd">
+          <div class="leg-lbl" id="leg-lbl">Food Security</div>
+          <div class="leg-bar"><canvas id="leg-canvas" width="80" height="6" style="border-radius:1px;"></canvas></div>
+          <div class="leg-labels"><span>0%</span><span>50%</span><span>100%</span></div>
+        </div>
+      </div>
+      <div class="leg-item" id="leg-flows" style="display:none;">
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div class="leg-line"><div class="leg-seg" style="background:#D97706;"></div>Grain</div>
+          <div class="leg-line"><div class="leg-seg" style="background:#2563EB;"></div>Pharma API</div>
+          <div class="leg-line"><div class="leg-seg" style="background:#7C3AED;"></div>Fertilizer</div>
+          <div class="leg-line"><div class="leg-seg" style="background:#0891B2;"></div>Med Devices</div>
+          <div class="leg-line"><div class="leg-seg" style="background:#DC2626;border-radius:50%;width:9px;height:9px;"></div>Chokepoint</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT INFO PANEL -->
+  <div class="info">
+    <div class="iscroll">
+      <div class="isec">
+        <div class="isec-t">Global Totals 2024</div>
+        <div class="sg">
+          <div class="sb"><div class="sl">Hungry</div><div class="sv" style="color:#C07800;">673M</div><div class="sn">8.2% of world</div></div>
+          <div class="sb"><div class="sl">Unsafe Water</div><div class="sv" style="color:#007799;">2.1B</div><div class="sn">26% of world</div></div>
+          <div class="sb"><div class="sl">No Med Access</div><div class="sv" style="color:#1A7040;">2B</div><div class="sn">~25% of world</div></div>
+          <div class="sb"><div class="sl">UHC Gap</div><div class="sv" style="color:#AA4400;">4.5B</div><div class="sn">Missing coverage</div></div>
+        </div>
+      </div>
+      <div class="isec">
+        <div class="isec-t">Supply Chain Concentration</div>
+        <div class="sg">
+          <div class="sb"><div class="sl">China KSMs</div><div class="sv" style="color:#3B82F6;">~80%</div><div class="sn">global API inputs</div></div>
+          <div class="sb"><div class="sl">Hormuz Oil</div><div class="sv" style="color:#DC2626;">21M</div><div class="sn">bpd, 21% global</div></div>
+          <div class="sb"><div class="sl">Black Sea Wheat</div><div class="sv" style="color:#D97706;">~30%</div><div class="sn">global exports</div></div>
+          <div class="sb"><div class="sl">Morocco Phosphate</div><div class="sv" style="color:#7C3AED;">70%</div><div class="sn">global reserves</div></div>
+        </div>
+      </div>
+      <div class="isec">
+        <div class="isec-t">Critical Watch Zones</div>
+        <div class="wrow"><div class="wpip" style="background:#DC2626;"></div><div class="wbody"><span class="wb">Central Africa</span> — All 4 dimensions critical. Physicians &lt;1/10K, safe water 15%, food 30%.</div></div>
+        <div class="wrow"><div class="wpip" style="background:#DC2626;"></div><div class="wbody"><span class="wb">Strait of Hormuz</span> — 21M bpd oil, pharma cold chain + MENA food. Active disruption Mar 2026.</div></div>
+        <div class="wrow"><div class="wpip" style="background:#F97316;"></div><div class="wbody"><span class="wb">China API → India</span> — 80% of global API intermediates. Single-point fragility for all generic medicine.</div></div>
+        <div class="wrow"><div class="wpip" style="background:#F97316;"></div><div class="wbody"><span class="wb">West Africa</span> — 307M hungry; safely managed water only 17%; medicines 30%.</div></div>
+        <div class="wrow"><div class="wpip" style="background:#EAB308;"></div><div class="wbody"><span class="wb">Bosphorus / Black Sea</span> — Sole exit for ~30% global wheat. Grain crisis trigger.</div></div>
+        <div class="wrow"><div class="wpip" style="background:#EAB308;"></div><div class="wbody"><span class="wb">Africa Vaccine Cold Chain</span> — Only 28% SSA facilities have reliable power. &lt;1% vaccines produced locally.</div></div>
+      </div>
+    </div>
+    <div class="ifoot">
+      Map Collective GRID Intelligence<br>
+      FAO SOFI 2025 · WHO/JMP 2025 · WHO Lancet 2024<br>
+      USP Medicine Supply Map 2024 · USDA FAS Feb 2026<br>
+      IFA · USDA ERS · World Bank Oct 2024<br>
+      EIA 2024 · Nature Comms 2025 · ANDAMAN PARTNERS 2025
+    </div>
+  </div>
+</div>
+
+<script>
+const CR={840:'na',124:'na',304:'na',484:'ca',320:'ca',340:'ca',222:'ca',558:'ca',188:'ca',591:'ca',192:'cb',332:'cb',388:'cb',630:'cb',214:'cb',659:'cb',662:'cb',670:'cb',28:'cb',52:'cb',84:'cb',308:'cb',780:'cb',796:'cb',850:'cb',533:'cb',474:'cb',500:'cb',660:'cb',76:'sa',32:'sa',152:'sa',604:'sa',218:'sa',170:'sa',862:'sa',858:'sa',600:'sa',328:'sa',740:'sa',68:'sa',238:'sa',254:'sa',531:'sa',752:'ne',578:'ne',208:'ne',246:'ne',352:'ne',826:'ne',372:'ne',233:'ne',428:'ne',440:'ne',276:'we',250:'we',724:'we',380:'we',528:'we',56:'we',756:'we',40:'we',442:'we',620:'we',470:'we',438:'we',492:'we',616:'ee',203:'ee',703:'ee',348:'ee',642:'ee',100:'ee',807:'ee',705:'ee',191:'ee',70:'ee',688:'ee',499:'ee',8:'ee',112:'ee',804:'ee',498:'ee',643:'ee',12:'naf',818:'naf',504:'naf',788:'naf',434:'naf',729:'naf',566:'waf',288:'waf',384:'waf',324:'waf',466:'waf',854:'waf',686:'waf',694:'waf',270:'waf',624:'waf',204:'waf',768:'waf',562:'waf',232:'waf',174:'waf',231:'eaf',646:'eaf',800:'eaf',834:'eaf',404:'eaf',706:'eaf',262:'eaf',296:'eaf',180:'caf',24:'caf',120:'caf',140:'caf',266:'caf',678:'caf',148:'caf',728:'caf',710:'saf',508:'saf',454:'saf',894:'saf',716:'saf',516:'saf',426:'saf',72:'saf',748:'saf',450:'saf',175:'saf',682:'mena',368:'mena',364:'mena',760:'mena',275:'mena',400:'mena',422:'mena',887:'mena',784:'mena',512:'mena',48:'mena',414:'mena',634:'mena',376:'mena',398:'casia',860:'casia',795:'casia',417:'casia',762:'casia',4:'casia',356:'sasia',586:'sasia',50:'sasia',144:'sasia',524:'sasia',64:'sasia',462:'sasia',764:'sea',704:'sea',116:'sea',418:'sea',104:'sea',360:'sea',608:'sea',458:'sea',702:'sea',626:'sea',96:'sea',156:'ea',392:'ea',410:'ea',496:'ea',408:'ea',158:'ea',36:'oc',554:'oc',598:'oc',242:'oc',548:'oc',90:'oc',776:'oc',520:'oc',585:'oc',584:'oc'};
+const REG={na:{n:'North America',food:96,water:99,meds:92,fac:80},ca:{n:'Central America',food:72,water:60,meds:60,fac:62},cb:{n:'Caribbean',food:68,water:58,meds:58,fac:63},sa:{n:'South America',food:87,water:74,meds:70,fac:73},ne:{n:'Northern Europe',food:98,water:99,meds:97,fac:80},we:{n:'Western Europe',food:96,water:98,meds:95,fac:80},ee:{n:'Eastern Europe',food:90,water:90,meds:85,fac:75},naf:{n:'North Africa',food:85,water:75,meds:65,fac:67},waf:{n:'West Africa',food:55,water:17,meds:30,fac:42},eaf:{n:'East Africa',food:41,water:25,meds:27,fac:40},caf:{n:'Central Africa',food:30,water:15,meds:22,fac:35},saf:{n:'Southern Africa',food:68,water:50,meds:50,fac:52},mena:{n:'MENA / West Asia',food:60,water:70,meds:62,fac:65},casia:{n:'Central Asia',food:72,water:65,meds:58,fac:62},sasia:{n:'South Asia',food:75,water:62,meds:48,fac:63},sea:{n:'Southeast Asia',food:80,water:68,meds:64,fac:71},ea:{n:'East Asia',food:92,water:90,meds:88,fac:80},oc:{n:'Oceania',food:96,water:99,meds:94,fac:80}};
+
+const BASE_CFG={
+  food:  {key:'food', lbl:'Food Security',         hex:'#E8A000',rgb:[232,160,0]},
+  water: {key:'water',lbl:'Clean Water Access',    hex:'#0099CC',rgb:[0,153,204]},
+  meds:  {key:'meds', lbl:'Essential Medicines',   hex:'#2E9966',rgb:[46,153,102]},
+  fac:   {key:'fac',  lbl:'Medical Facility',      hex:'#D4620A',rgb:[212,98,10]},
+  comp:  {key:null,   lbl:'Composite Index',        hex:'#8B7CF6',rgb:[139,124,246]},
+};
+
+const FLOWS={
+  grain:[
+    {fr:[35,47],to:[25,30],c:'#D97706',w:3.2,d:false,lbl:'Black Sea → North Africa',note:'Russia+Ukraine ~30% global wheat; Egypt & Algeria are top importers (USDA 2025)'},
+    {fr:[35,47],to:[54,25],c:'#D97706',w:2.8,d:false,lbl:'Black Sea → Gulf / MENA',note:'Russia dominant in Gulf wheat tenders; low-cost origin outcompetes EU across MENA'},
+    {fr:[35,47],to:[77,22],c:'#D97706',w:2.0,d:false,lbl:'Black Sea → South Asia',note:'Pakistan, Bangladesh key importers; Russia+Ukraine = ~30% global wheat exports'},
+    {fr:[-98,40],to:[103,5],c:'#D97706',w:2.4,d:false,lbl:'US corn → Southeast Asia',note:'US: 33% global corn exports (59M mt 2024-25 USDA); feeds regional food aid pipelines'},
+    {fr:[-53,-15],to:[100,5],c:'#D97706',w:2.8,d:false,lbl:'Brazil corn → Asia',note:'Brazil: 18% global corn exports (49M mt); was world\'s largest corn exporter in 2023'},
+    {fr:[-65,-34],to:[25,30],c:'#B45309',w:2.0,d:true,lbl:'Argentina → MENA / Africa',note:'Argentina: 20% global corn, 6.6% wheat; S.America+US = 53% global corn exports'},
+    {fr:[133,-28],to:[77,20],c:'#B45309',w:1.8,d:true,lbl:'Australia wheat → South Asia',note:'Australia: 8.4% global wheat; top markets: SE Asia, S.Asia; strong vs EU in tenders'},
+  ],
+  pharma:[
+    {fr:[105,32],to:[77,22],c:'#2563EB',w:4.0,d:false,lbl:'China KSMs → India',note:'74% of India API imports = China; India produces 91% US generic prescriptions but is KSM-dependent (USP 2024)'},
+    {fr:[105,32],to:[10,50],c:'#2563EB',w:3.0,d:false,lbl:'China API → European Union',note:'EU: $9.73B API imports from China (2023); EU\'s own API DMF share fell from 63% to 6% since 1981'},
+    {fr:[105,32],to:[-98,40],c:'#1D4ED8',w:2.5,d:false,lbl:'China API → North America',note:'~80% of US generic supply chain traces back to Chinese KSMs, despite only 17% direct imports'},
+    {fr:[105,32],to:[103,5],c:'#3B82F6',w:2.0,d:false,lbl:'China API → Southeast Asia',note:'China API exports to 180+ countries; ASEAN imports rose 8% in 2023 as India share fell'},
+    {fr:[77,22],to:[20,5],c:'#059669',w:2.8,d:true,lbl:'India generics → Sub-Saharan Africa',note:'India: largest supplier of generics to Africa; $91.2B total pharma exports (2024)'},
+    {fr:[77,22],to:[54,25],c:'#059669',w:2.0,d:true,lbl:'India pharma → MENA',note:'India fulfills 91% of US generic prescriptions; dominant LMIC supplier globally'},
+    {fr:[77,22],to:[-98,40],c:'#059669',w:2.2,d:true,lbl:'India API → North America',note:'India holds 48% of all active US API Drug Master Files (USP 2024)'},
+  ],
+  fert:[
+    {fr:[-7,32],to:[77,22],c:'#7C3AED',w:3.0,d:false,lbl:'Morocco phosphate → South Asia',note:'Morocco: 70% global phosphate reserves, #2 producer (30M mt 2024); India major importer'},
+    {fr:[-7,32],to:[10,50],c:'#7C3AED',w:2.5,d:false,lbl:'Morocco phosphate → Europe',note:'EU switched to Morocco after China phosphate exports fell -60% (H1 2024 vs H1 2023)'},
+    {fr:[-7,32],to:[-53,-15],c:'#7C3AED',w:2.0,d:false,lbl:'Morocco phosphate → Brazil',note:'Brazil: world 4th-largest fertilizer importer; diversified to Morocco post-Russia sanctions'},
+    {fr:[105,32],to:[77,22],c:'#6D28D9',w:2.5,d:false,lbl:'China phosphate → South Asia',note:'China: #1 phosphate producer (>33% global); exports restricted Dec 2024 (sulfur costs)'},
+    {fr:[35,57],to:[-53,-15],c:'#9333EA',w:2.8,d:false,lbl:'Russia potash → Brazil',note:'Russia: 20% global potash (2023); rerouted via alternative ports after Western sanctions'},
+    {fr:[-100,53],to:[-53,-15],c:'#9333EA',w:3.0,d:false,lbl:'Canada potash → Brazil / Americas',note:'Canada: ~35% global potash exports; largest exporter; Brazil, US, India top buyers'},
+    {fr:[-100,53],to:[77,22],c:'#9333EA',w:2.0,d:true,lbl:'Canada potash → South/SE Asia',note:'Canada+Russia+Belarus control 2/3 global potash reserves; 75% of potash is globally traded'},
+    {fr:[57,26],to:[10,50],c:'#A78BFA',w:2.0,d:true,lbl:'Gulf nitrogen → Europe',note:'Qatar, Saudi Arabia, Iran = top-10 nitrogen producers; replacing Russian ammonia (>80% collapse)'},
+  ],
+  dev:[
+    {fr:[103,2],to:[20,5],c:'#0891B2',w:2.5,d:false,lbl:'Asia-Pacific devices → Sub-Saharan Africa',note:'Asia-Pacific: 41% of global medical device contract manufacturing (2024); China largest in region'},
+    {fr:[-98,40],to:[20,5],c:'#0891B2',w:2.0,d:false,lbl:'US/EU devices → Africa',note:'N.America: 40% global medical device market revenue (2024); N.America+Europe+China = >80% production'},
+    {fr:[103,2],to:[77,22],c:'#0891B2',w:2.5,d:false,lbl:'Asia-Pacific devices → South Asia',note:'India device market: $17.86B (2026 proj.); importing from Asia-Pacific, US, EU'},
+    {fr:[10,50],to:[20,5],c:'#14B8A6',w:3.0,d:true,lbl:'EU vaccines → Africa (cold chain)',note:'Africa produces <1% of its vaccines; 80%+ imported; 15-20% of cold-chain devices non-functional at last mile (IMF)'},
+    {fr:[77,22],to:[20,5],c:'#14B8A6',w:2.5,d:true,lbl:'India vaccines → Africa (cold chain)',note:'India = key vaccine supplier; only 28% of SSA health facilities have reliable power for cold storage'},
+    {fr:[103,2],to:[-53,-15],c:'#0891B2',w:1.8,d:false,lbl:'Asia-Pacific devices → Latin America',note:'Latin America importing devices to address infrastructure gaps; market growing 9%+ CAGR'},
+  ],
+};
+
+const CPS=[
+  {lon:56.5,lat:26.5,c:'#DC2626',lbl:'Strait of Hormuz',stats:['20.9M bpd oil transit (2024)','21% of global seaborne oil','20% global LNG trade','Pharma cold chain energy corridor'],warn:'March 2026: Vessel traffic collapsed after Iran-linked targeting. Pharma cold chain and MENA food supply at risk.'},
+  {lon:103.8,lat:1.25,c:'#DC2626',lbl:'Strait of Malacca',stats:['23.7M bpd oil (2023)','~20% of global maritime trade value','80% of China energy imports transit here','India→LMIC pharma shipments pass here'],warn:null},
+  {lon:32.5,lat:30.5,c:'#DC2626',lbl:'Suez Canal / Bab el-Mandeb',stats:['Suez: 12% global maritime commerce','Bab el-Mandeb: 8.7% seaborne trade','Oil: ~4.8M bpd (2024, down 45% YoY)','⚠ 470+ vessels rerouted since 2023'],warn:'Shipping rates Shanghai→Rotterdam up 158% YoY; 9–17 day detour via Cape of Good Hope adding cost to all pharma/food flows.'},
+  {lon:29.0,lat:41.0,c:'#DC2626',lbl:'Bosphorus Strait',stats:['3.1% global seaborne trade','Sole exit for Black Sea nations','~50K vessel transits/year (2024)','~30% global wheat passes through'],warn:'Only maritime exit for Black Sea grain — closure triggers direct food crisis for MENA & Africa.'},
+  {lon:-79.9,lat:9.1,c:'#F97316',lbl:'Panama Canal',stats:['3% global seaborne trade','US Gulf grain corridor to Asia','2024: <10K transits, down 42% from 2023','Drought-constrained (Gatun Lake)'],warn:'Severe 2024 drought restrictions; climate risk makes this chokepoint increasingly unreliable.'},
+  {lon:120.5,lat:24.0,c:'#DC2626',lbl:'Taiwan Strait',stats:['~20% of global maritime trade value','40% of world container fleet transits here','Semiconductor supply chain critical node','Medical device supply chain exposure'],warn:'Nature Comms 2025: Taiwan Strait geopolitical tension = #1 chokepoint risk globally.'},
+];
+
+const HUBS=[
+  {lon:105,lat:32,c:'#2563EB',lbl:'China',role:'API KSM + Pharma',stats:['~80% global API intermediates','45% new FDA DMF filings (2024)','Exports APIs to 180+ countries','20% global API production volume']},
+  {lon:77,lat:22,c:'#0891B2',lbl:'India',role:'Generic Drug Hub',stats:['48% total active US API DMFs','Fulfills 91% US generic prescriptions','$91.2B pharma exports (2024)','Imports 74% APIs from China']},
+  {lon:-7,lat:32,c:'#7C3AED',lbl:'Morocco',role:'Phosphate Reserves',stats:['70% of global phosphate reserves','30M mt production (2024, #2)','Key markets: India, Europe, Brazil','Expanding capacity post-China restrictions']},
+  {lon:-100,lat:53,c:'#9333EA',lbl:'Canada',role:'Potash Exporter #1',stats:['~35% global potash exports','1/3 of global potassium supply','75% of potash is globally traded']},
+  {lon:35,lat:50,c:'#D97706',lbl:'Black Sea',role:'Grain Origin',stats:['Russia: #1 global wheat exporter','Ukraine: #5 wheat, #3 corn','Combined: ~30% global wheat','Exit: Bosphorus Strait only']},
+  {lon:-98,lat:41,c:'#B45309',lbl:'US Corn Belt',role:'#1 Corn Exporter',stats:['US: 33% global corn exports','Canada+US: ~28% global wheat','Record corn exports Q4 2025']},
+  {lon:-55,lat:-16,c:'#B45309',lbl:'South America',role:'~40% Global Corn',stats:['Brazil: 18% global corn exports','Argentina: 20% global corn','S.America+US = 53% global corn']},
+  {lon:103,lat:2,c:'#0891B2',lbl:'Asia-Pacific Devices',role:'41% Device Contract Mfg',stats:['41% medical device contract mfg','China largest in region','N.America+Europe+China = >80%']},
+];
+
+// STATE
+let curBase='food', flowOpacity=0.65;
+const ON={grain:false,pharma:false,fert:false,dev:false,cps:false,hubs:false};
+let svgEl, proj, pathFn, countries;
+
+function mkColor(s,rgb){
+  if(s===null)return'rgba(255,255,255,0.06)';
+  const t=s/100,[r,g,b]=rgb;
+  const ri=Math.round(240+(r-240)*t),gi=Math.round(240+(g-240)*t),bi=Math.round(240+(b-240)*t);
+  return`rgb(${ri},${gi},${bi})`;
+}
+
+function getScore(rk,base){
+  const r=REG[rk]; if(!r)return null;
+  if(base==='comp')return Math.round((r.food+r.water+r.meds+r.fac)/4);
+  return r[BASE_CFG[base].key]||null;
+}
+
+function showTip(e,html){
+  const tip=document.getElementById('tip');
+  tip.innerHTML=html; tip.style.display='block';
+  const box=document.querySelector('.mapwrap').getBoundingClientRect();
+  let x=e.clientX-box.left+16,y=e.clientY-box.top+16;
+  if(x+285>box.width)x=e.clientX-box.left-295;
+  if(y+260>box.height)y=e.clientY-box.top-270;
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+}
+function hideTip(){document.getElementById('tip').style.display='none';}
+
+function accessTip(e,r){
+  const comp=Math.round((r.food+r.water+r.meds+r.fac)/4);
+  showTip(e,`<div class="tn">${r.n}</div><div class="tsub">Regional Access Index</div>`+
+    [['🌾 Food',r.food,'#E8A000'],['💧 Water',r.water,'#0099CC'],['💊 Medicines',r.meds,'#2E9966'],['🏥 Medical',r.fac,'#D4620A']].map(([l,v,c])=>
+    `<div class="trow"><span class="tlbl">${l}</span><div class="trht"><div class="tbar"><div class="tfill" style="width:${v}%;background:${c}"></div></div><span class="tval" style="color:${c}">${v}%</span></div></div>`).join('')+
+    `<div class="tcomp"><span>Composite</span><span style="font-family:'DM Mono',monospace;font-size:12px;">${comp}%</span></div>`);
+}
+
+function updateBase(){
+  const cfg=BASE_CFG[curBase];
+  if(countries){
+    countries.attr('fill',d=>{
+      const rk=CR[+d.id]; if(!rk)return'#DCDCDA';
+      return mkColor(getScore(rk,curBase),cfg.rgb);
+    });
+  }
+  document.getElementById('leg-lbl').textContent=cfg.lbl;
+  const canvas=document.getElementById('leg-canvas');
+  const ctx=canvas.getContext('2d');
+  const grd=ctx.createLinearGradient(0,0,80,0);
+  grd.addColorStop(0,'rgba(255,255,255,0.06)');
+  grd.addColorStop(1,`rgb(${cfg.rgb.join(',')})`);
+  ctx.fillStyle=grd; ctx.fillRect(0,0,80,6);
+
+  document.querySelectorAll('.bmap-btn').forEach(b=>{
+    b.classList.remove('on');
+    b.style.color=''; b.style.borderColor='';
+  });
+  const btn=document.getElementById('bm-'+curBase);
+  if(btn){ btn.classList.add('on'); btn.style.color=cfg.hex; btn.style.borderColor=cfg.hex; }
+}
+
+function setBase(b){ curBase=b; updateBase(); }
+
+function redrawOverlays(){
+  svgEl.select('#overlays').remove();
+  const g=svgEl.append('g').attr('id','overlays');
+  const gpth=d3.geoPath().projection(proj);
+
+  // Flow arcs
+  ['grain','pharma','fert','dev'].forEach(type=>{
+    if(!ON[type])return;
+    FLOWS[type].forEach(f=>{
+      const geo={type:'Feature',geometry:{type:'LineString',coordinates:[f.fr,f.to]}};
+      let d; try{d=gpth(geo);}catch(e){return;}
+      if(!d)return;
+      g.append('path').attr('class','farc')
+        .attr('d',d).attr('stroke',f.c).attr('stroke-width',f.w)
+        .attr('stroke-dasharray',f.d?'7,4':null)
+        .attr('opacity',flowOpacity)
+        .on('mousemove',e=>showTip(e,`<div class="tn" style="font-size:14px;line-height:1.2;">${f.lbl}</div><div class="tsub">${type.toUpperCase()} CORRIDOR</div><div class="tstat" style="line-height:1.5;">${f.note}</div>`))
+        .on('mouseleave',hideTip);
+    });
+  });
+
+  // Chokepoints
+  if(ON.cps){
+    CPS.forEach(cp=>{
+      const pt=proj([cp.lon,cp.lat]); if(!pt)return;
+      const ring=g.append('circle').attr('class','cring').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',7).attr('stroke',cp.c).attr('stroke-width',1.5).attr('opacity',.7);
+      function pulse(){ring.attr('r',5).attr('opacity',.9).transition().duration(1500).attr('r',13).attr('opacity',.05).on('end',pulse);}
+      pulse();
+      g.append('circle').attr('class','cdot').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',5).attr('fill',cp.c).attr('stroke','#0F1117').attr('stroke-width',1.5)
+        .on('mousemove',e=>showTip(e,`<div class="tn">${cp.lbl}</div><div class="tsub">Maritime Chokepoint</div>${cp.stats.map(s=>`<div class="tstat">${s}</div>`).join('')}${cp.warn?`<div class="twarn">⚠ ${cp.warn}</div>`:''}`) )
+        .on('mouseleave',hideTip);
+    });
+  }
+
+  // Hubs
+  if(ON.hubs){
+    HUBS.forEach(h=>{
+      const pt=proj([h.lon,h.lat]); if(!pt)return;
+      g.append('circle').attr('class','hdot').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',8)
+        .attr('fill',h.c).attr('fill-opacity',.18).attr('stroke',h.c).attr('stroke-width',2)
+        .on('mousemove',e=>showTip(e,`<div class="tn">${h.lbl}</div><div class="tsub">${h.role}</div>${h.stats.map(s=>`<div class="tstat">${s}</div>`).join('')}`))
+        .on('mouseleave',hideTip);
+    });
+  }
+
+  // Show/hide flows legend item
+  const anyFlow=ON.grain||ON.pharma||ON.fert||ON.dev||ON.cps;
+  document.getElementById('leg-flows').style.display=anyFlow?'block':'none';
+}
+
+function toggleLayer(k){
+  ON[k]=!ON[k];
+  const tog=document.getElementById('tog-'+k);
+  if(tog) tog.classList.toggle('on',ON[k]);
+  redrawOverlays();
+}
+
+function setFlowOpacity(v){
+  flowOpacity=v/100;
+  svgEl.selectAll('.farc').attr('opacity',flowOpacity);
+}
+
+function initMap(topo){
+  svgEl=d3.select('#svg');
+  const wrap=document.querySelector('.mapwrap');
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+  proj=d3.geoNaturalEarth1().scale(W/6.3).translate([W/2,H/2]);
+  pathFn=d3.geoPath().projection(proj);
+  svgEl.selectAll('*').remove();
+  svgEl.append('path').datum({type:'Sphere'}).attr('class','sphere').attr('d',pathFn);
+  svgEl.append('path').datum(d3.geoGraticule()()).attr('class','grat').attr('d',pathFn);
+  const land=topojson.feature(topo,topo.objects.countries);
+  countries=svgEl.selectAll('.country').data(land.features).enter().append('path').attr('class','country').attr('d',pathFn);
+  countries.on('mousemove',function(e,d){
+    const rk=CR[+d.id];const r=rk?REG[rk]:null;if(r)accessTip(e,r);
+  }).on('mouseleave',hideTip);
+  updateBase();
+  let ro;
+  window.addEventListener('resize',()=>{
+    clearTimeout(ro);ro=setTimeout(()=>{
+      const nW=wrap.clientWidth,nH=wrap.clientHeight;
+      proj.scale(nW/6.3).translate([nW/2,nH/2]);
+      pathFn=d3.geoPath().projection(proj);
+      svgEl.select('.sphere').attr('d',pathFn({type:'Sphere'}));
+      svgEl.select('.grat').attr('d',pathFn(d3.geoGraticule()()));
+      countries.attr('d',pathFn);
+      redrawOverlays();
+    },100);
+  });
+}
+
+(async()=>{
+  for(const url of['https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json','https://unpkg.com/world-atlas@2/countries-110m.json']){
+    try{const r=await fetch(url);if(!r.ok)continue;initMap(await r.json());return;}catch(e){}
+  }
+  document.querySelector('.mapwrap').innerHTML+='<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.3);font-size:13px;font-family:sans-serif;">Map data unavailable — check network.</div>';
+})();
+</script>
+</body>
+</html>
